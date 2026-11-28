@@ -6,8 +6,9 @@ import {
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, Brush, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
-  ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from "recharts";
+import { FlaskConical, Shapes, Split, Sigma } from "lucide-react";
 
 const D = window.PM25_DATA;
 const LIMIT = 50;
@@ -291,11 +292,12 @@ function ForecastCard({ t }) {
     );
   const spark = [...f.recent.map((p) => ({ d: p.d, pm: p.pm })), { d: f.target, fc: f.pm }];
   spark[spark.length - 2].fc = spark[spark.length - 2].pm;
+  const w = f.tomorrowWeather || f.today;
   const weather = [
-    [Thermometer, "Nhiệt độ", `${fmt(f.today.temp)}°C`],
-    [Droplets, "Độ ẩm", `${fmt(f.today.humidity, 0)}%`],
-    [Wind, "Gió", `${fmt(f.today.wind_speed)} km/h`],
-    [CloudRain, "Mưa", `${fmt(f.today.precipitation)} mm`],
+    [Thermometer, "Nhiệt độ", `${fmt(w.temp)}°C`],
+    [Droplets, "Độ ẩm", `${fmt(w.humidity, 0)}%`],
+    [Wind, "Gió", `${fmt(w.wind_speed)} km/h`],
+    [CloudRain, "Mưa", `${fmt(w.precipitation)} mm`],
   ];
   return (
     <Card className="relative overflow-hidden lg:col-span-4">
@@ -334,7 +336,8 @@ function ForecastCard({ t }) {
       <p className="relative mt-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 text-xs leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-300">
         {f.advice}
       </p>
-      <div className="relative mt-3 grid grid-cols-4 gap-2">
+      <div className="relative mt-3 mb-1.5 text-[11px] font-medium text-zinc-500">{f.tomorrowWeather ? "Dự báo thời tiết ngày mai" : "Thời tiết hôm nay"}</div>
+      <div className="relative grid grid-cols-4 gap-2">
         {weather.map(([I, l, v]) => (
           <div key={l} className="text-center">
             <I size={14} className="mx-auto mb-1 text-zinc-400" />
@@ -577,8 +580,8 @@ function Pipeline() {
   const steps = [
     [CloudDownload, "Thu thập", "Open-Meteo API · 15 biến · 37k bản ghi"],
     [Database, "Tiền xử lý", "Nội suy thiếu · IQR · gộp ngày"],
-    [ScanSearch, "Khám phá", "Mùa vụ · chu kỳ ngày · tương quan"],
-    [Brain, "Mô hình hoá", "Ridge · RF · Gradient Boosting"],
+    [ScanSearch, "Khám phá", "EDA · kiểm định giả thuyết · K-Means"],
+    [Brain, "Mô hình hoá", "Ridge · RF · GBM · 2 kịch bản"],
     [Rocket, "Triển khai", "Dashboard · dự báo thời gian thực"],
   ];
   return (
@@ -603,6 +606,197 @@ function Pipeline() {
   );
 }
 
+
+/* ---------------------------------------------------------------- statistics & clustering */
+const CLUSTER_COLORS = ["#f43f5e", "#f59e0b", "#6366f1", "#10b981", "#06b6d4", "#a855f7"];
+const fmtP = (p) => {
+  if (p >= 0.001) return p.toFixed(3).replace(".", ",");
+  if (p === 0) return "≈ 0";
+  const [m, e] = p.toExponential(1).split("e");
+  return <>{m.replace(".", ",")}×10<sup>{Number(e)}</sup></>;
+};
+
+function SectionLabel({ icon: Icon, children, hint }) {
+  return (
+    <div className="flex items-center gap-2 pt-2 lg:col-span-12">
+      <Icon size={14} className="text-indigo-500" />
+      <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">{children}</span>
+      <span className="h-px flex-1 bg-gradient-to-r from-zinc-200 to-transparent dark:from-zinc-800" />
+      {hint && <span className="text-[11px] text-zinc-400">{hint}</span>}
+    </div>
+  );
+}
+
+function HypothesisCard() {
+  return (
+    <Card className="lg:col-span-8">
+      <CardHeader icon={FlaskConical} title="Kiểm định giả thuyết thống kê"
+        subtitle="α = 0,05 · PM2.5 lệch phải, không chuẩn → ưu tiên kiểm định phi tham số" />
+      <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+        <table className="w-full min-w-[640px] text-xs">
+          <thead className="bg-zinc-50 text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Giả thuyết</th>
+              <th className="px-3 py-2 text-left font-medium">Kiểm định</th>
+              <th className="px-3 py-2 text-right font-medium">p-value</th>
+              <th className="px-3 py-2 text-left font-medium">Độ lớn hiệu ứng</th>
+              <th className="px-3 py-2 text-right font-medium">Kết luận</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {D.tests.map((t) => {
+              const sig = t.p < 0.05;
+              return (
+                <tr key={t.id} className="transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                  <td className="px-3 py-2.5">
+                    <span className="mr-2 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-zinc-800">{t.id}</span>
+                    <span className="font-medium">{t.question}</span>
+                  </td>
+                  <td className="px-3 py-2.5 text-zinc-500 dark:text-zinc-400">{t.test}</td>
+                  <td className="px-3 py-2.5 text-right font-mono tabular-nums">{fmtP(t.p)}</td>
+                  <td className="px-3 py-2.5 font-mono text-zinc-500 dark:text-zinc-400">{t.effect}</td>
+                  <td className="px-3 py-2.5 text-right">
+                    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${sig
+                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400"
+                      : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"}`}>
+                      {sig ? "✓ Có ý nghĩa" : "✗ Không có ý nghĩa"}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {D.posthoc.filter((p) => p["p (Bonferroni)"] < 0.05).slice(0, 3).map((p) => (
+          <div key={p["Cặp"]} className="rounded-lg bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-800/40">
+            <div className="font-medium">{p["Cặp"]}</div>
+            <div className="text-zinc-500">trung vị {p["Trung vị"]} · p = {fmtP(p["p (Bonferroni)"])}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+        Mưa và gió làm giảm bụi rõ rệt; mùa Xuân khác biệt với Hè và Thu (hậu kiểm Bonferroni).
+        Khác biệt cuối tuần – ngày thường <b className="text-zinc-700 dark:text-zinc-300">không có ý nghĩa</b>: dữ liệu mô hình CAMS
+        dùng phát thải trung bình nên khó phản ánh nhịp giao thông theo tuần.
+      </p>
+    </Card>
+  );
+}
+
+function ClusterScatterCard({ t }) {
+  const C = D.clusters;
+  const byId = Object.fromEntries(C.profiles.map((p, i) => [p.id, { ...p, color: CLUSTER_COLORS[i] }]));
+  const groups = C.profiles.map((p) => ({ ...byId[p.id], pts: C.points.filter((q) => q.c === p.id) }));
+  const Tip = ({ active, payload }) => {
+    if (!active || !payload?.length) return null;
+    const q = payload[0].payload;
+    return (
+      <div className="rounded-lg border border-zinc-200 bg-white/95 px-3 py-2 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900/95">
+        <div className="font-medium">{fmtDate(q.d)}</div>
+        <div style={{ color: byId[q.c].color }}>{byId[q.c].name}</div>
+        <div className="font-mono">PM2.5 {fmt(q.pm)} µg/m³</div>
+      </div>
+    );
+  };
+  return (
+    <Card className="lg:col-span-7">
+      <CardHeader icon={Shapes} title={`K-Means: ${C.k} kiểu thời tiết`}
+        subtitle={`Phân cụm trên 10 biến khí tượng · chiếu PCA 2D (giải thích ${fmt((C.explained[0] + C.explained[1]) * 100, 0)}% phương sai)`} />
+      <div className="h-80">
+        <ResponsiveContainer>
+          <ScatterChart margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+            <CartesianGrid stroke={t.grid} strokeDasharray="3 3" />
+            <XAxis type="number" dataKey="x" name="PC1" tick={{ fill: t.axis, fontSize: 11 }} tickLine={false} axisLine={false}
+              label={{ value: `PC1 (${fmt(C.explained[0] * 100, 0)}%)`, position: "insideBottomRight", offset: -2, fill: t.axis, fontSize: 11 }} />
+            <YAxis type="number" dataKey="y" name="PC2" tick={{ fill: t.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+            <ZAxis range={[14, 14]} />
+            <Tooltip content={<Tip />} cursor={{ strokeDasharray: "3 3" }} />
+            <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11, color: t.text }} />
+            {groups.map((g) => <Scatter key={g.id} name={g.name} data={g.pts} fill={g.color} fillOpacity={0.6} isAnimationActive={false} />)}
+          </ScatterChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
+function ClusterProfileCard() {
+  const C = D.clusters;
+  return (
+    <Card className="lg:col-span-5">
+      <CardHeader icon={Sigma} title="Kiểu thời tiết nào gây ô nhiễm?"
+        subtitle={<>Sắp theo PM2.5 · Kruskal–Wallis p = {fmtP(C.kruskalP)}</>} />
+      <div className="space-y-3">
+        {C.profiles.map((p, i) => (
+          <div key={p.id} className="group rounded-xl border border-zinc-200 p-3 transition-all hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:hover:border-zinc-700">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="size-2.5 rounded-full" style={{ background: CLUSTER_COLORS[i] }} />
+                <span className="text-sm font-semibold">{p.name}</span>
+                <span className="text-[11px] text-zinc-500">{p.n} ngày · {p.months}</span>
+              </div>
+              <span className="font-mono text-sm font-semibold tabular-nums">{fmt(p.pm)}</span>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                <div className="h-full rounded-full" style={{ width: `${p.exceed}%`, background: CLUSTER_COLORS[i] }} />
+              </div>
+              <span className="w-24 text-right text-[11px] text-zinc-500">{fmt(p.exceed, 0)}% vượt QCVN</span>
+            </div>
+            <div className="mt-2 flex gap-3 text-[11px] text-zinc-500">
+              <span>🌡 {fmt(p.temp)}°C</span><span>💧 {p.humidity}%</span><span>🌧 {fmt(p.rain)} mm</span>
+              <span>💨 {fmt(p.wind)} km/h</span><span>⛰ {p.blh} m</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function ScenarioCard({ t }) {
+  const g = D.scenarioGain;
+  const data = ["Tuyến tính", "Random Forest", "Gradient Boosting"].map((m) => {
+    const a = D.scenarios.find((s) => s["Kịch bản"] === "A" && s["Mô hình"] === m);
+    const b = D.scenarios.find((s) => s["Kịch bản"] === "B" && s["Mô hình"] === m);
+    return { m: m.replace("Gradient Boosting", "GBM").replace("Random Forest", "RF"), A: a?.R2, B: b?.R2 };
+  });
+  return (
+    <Card className="lg:col-span-4">
+      <CardHeader icon={Split} title="Thêm dự báo thời tiết ngày mai"
+        subtitle="A: dữ liệu đến hôm nay · B: + thời tiết ngày mai" />
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-800/40">
+          <div className="text-[11px] text-zinc-500">MAE</div>
+          <div className="font-mono text-sm font-semibold">{fmt(g.maeA, 2)} → <span className="text-emerald-600 dark:text-emerald-400">{fmt(g.maeB, 2)}</span></div>
+        </div>
+        <div className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-800/40">
+          <div className="text-[11px] text-zinc-500">R²</div>
+          <div className="font-mono text-sm font-semibold">{fmt(g.r2A, 2)} → <span className="text-emerald-600 dark:text-emerald-400">{fmt(g.r2B, 2)}</span></div>
+        </div>
+      </div>
+      <div className="mt-3 h-44">
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+            <CartesianGrid stroke={t.grid} strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="m" tick={{ fill: t.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+            <YAxis domain={[0, 1]} tick={{ fill: t.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+            <Tooltip content={<ChartTooltip unit="" />} cursor={{ fill: t.grid, opacity: 0.4 }} />
+            <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11, color: t.text }} />
+            <Bar dataKey="A" name="R² – A" fill={t.muted} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="B" name="R² – B" fill={t.primary} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+        Khi huấn luyện dùng thời tiết thực đo ERA5 của ngày sau; khi dự báo thật dùng bản tin dự báo thời tiết (có sai số) → kết quả B là cận trên.
+      </p>
+    </Card>
+  );
+}
+
 /* ---------------------------------------------------------------- app */
 export default function App() {
   const [dark, setDark] = useTheme();
@@ -622,11 +816,19 @@ export default function App() {
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <TimeSeriesCard t={t} />
           <ForecastCard t={t} />
+          <SectionLabel icon={ScanSearch}>Khám phá dữ liệu</SectionLabel>
           <MonthlyCard t={t} />
           <HourlyCard t={t} />
           <SeasonCard />
+          <SectionLabel icon={FlaskConical}>Thống kê suy luận</SectionLabel>
+          <HypothesisCard />
           <CorrelationCard t={t} />
+          <SectionLabel icon={Shapes} hint="Học không giám sát">Phân cụm kiểu thời tiết</SectionLabel>
+          <ClusterScatterCard t={t} />
+          <ClusterProfileCard />
+          <SectionLabel icon={Brain} hint="Học có giám sát">Mô hình dự báo</SectionLabel>
           <ModelCard />
+          <ScenarioCard t={t} />
           <ImportanceCard t={t} />
           <BacktestCard t={t} />
           <ThresholdCard />

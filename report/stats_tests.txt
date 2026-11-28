@@ -1,0 +1,29 @@
+Kiểm tra phân phối chuẩn (Shapiro–Wilk, n=500): W=0.927, p=7.17e-15 -> không chuẩn, skewness = 0.98
+
+Đồng nhất phương sai giữa các mùa (Levene): p=6.26e-14
+
+H1: ANOVA F=16.45, p=1.59e-10 | Kruskal–Wallis H=32.55, p=4.01e-07, ε²=0.019 -> Bác bỏ H0
+
+Hậu kiểm từng cặp mùa (Mann–Whitney, hiệu chỉnh Bonferroni):
+        Cặp     Trung vị p (Bonferroni)        Kết luận
+  Xuân – Hè 47.2 vs 39.5       1.23e-06       khác biệt
+ Xuân – Thu 47.2 vs 39.1       1.94e-06       khác biệt
+Xuân – Đông 47.2 vs 41.6       6.99e-02 không khác biệt
+   Hè – Thu 39.5 vs 39.1       1.00e+00 không khác biệt
+  Hè – Đông 39.5 vs 41.6       3.02e-01 không khác biệt
+ Thu – Đông 39.1 vs 41.6       8.12e-02 không khác biệt
+
+H2: TB cuối tuần 44.3 vs ngày thường 45.6 | Welch t p=0.133 | Mann–Whitney p=0.125, Cliff's δ=-0.037 -> Chưa đủ cơ sở bác bỏ H0
+
+H3: TB ngày mưa 40.2 (n=712) vs không mưa 49.5 (n=833) | Welch t p=1.67e-20 | Mann–Whitney p=1.90e-17, δ=-0.248 -> Bác bỏ H0
+
+H4: Spearman ρ(gió hôm nay, PM2.5 ngày mai) = -0.504, p=7.99e-101 -> Bác bỏ H0
+
+H5: bảng chéo mùa × vượt QCVN:
+pm2_5   False  True 
+season              
+Xuân      137    107
+Hè        378    138
+Thu       288    136
+Đông      218    143
+χ²=28.46, dof=3, p=2.91e-06, Cramér V=0.136 -> Bác bỏ H0

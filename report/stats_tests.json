@@ -1,0 +1,97 @@
+{
+  "tests": [
+    {
+      "id": "H1",
+      "question": "PM2.5 khác nhau giữa các mùa?",
+      "test": "Kruskal–Wallis",
+      "stat": 32.55,
+      "p": 4.009781206798875e-07,
+      "effect": "ε² = 0.019",
+      "result": "Bác bỏ H0"
+    },
+    {
+      "id": "H2",
+      "question": "Cuối tuần ít bụi hơn ngày thường?",
+      "test": "Mann–Whitney U (1 phía)",
+      "stat": 233991.0,
+      "p": 0.12489340225645262,
+      "effect": "δ = -0.037 (rất nhỏ)",
+      "result": "Chưa đủ cơ sở bác bỏ H0"
+    },
+    {
+      "id": "H3",
+      "question": "Ngày mưa (≥1 mm) ít bụi hơn?",
+      "test": "Mann–Whitney U (1 phía)",
+      "stat": 222957.0,
+      "p": 1.903388629661287e-17,
+      "effect": "δ = -0.248 (nhỏ)",
+      "result": "Bác bỏ H0"
+    },
+    {
+      "id": "H4",
+      "question": "Gió mạnh hôm nay → ngày mai ít bụi?",
+      "test": "Spearman (1 phía)",
+      "stat": -0.504,
+      "p": 7.98945507637149e-101,
+      "effect": "ρ = -0.504",
+      "result": "Bác bỏ H0"
+    },
+    {
+      "id": "H5",
+      "question": "Tỉ lệ ngày vượt QCVN phụ thuộc mùa?",
+      "test": "Chi-bình phương",
+      "stat": 28.46,
+      "p": 2.911977680560692e-06,
+      "effect": "Cramér V = 0.136",
+      "result": "Bác bỏ H0"
+    }
+  ],
+  "posthoc": [
+    {
+      "Cặp": "Xuân – Hè",
+      "Trung vị": "47.2 vs 39.5",
+      "p (Bonferroni)": 1.2338359399505003e-06,
+      "Kết luận": "khác biệt"
+    },
+    {
+      "Cặp": "Xuân – Thu",
+      "Trung vị": "47.2 vs 39.1",
+      "p (Bonferroni)": 1.9400548886852748e-06,
+      "Kết luận": "khác biệt"
+    },
+    {
+      "Cặp": "Xuân – Đông",
+      "Trung vị": "47.2 vs 41.6",
+      "p (Bonferroni)": 0.06988308718511957,
+      "Kết luận": "không khác biệt"
+    },
+    {
+      "Cặp": "Hè – Thu",
+      "Trung vị": "39.5 vs 39.1",
+      "p (Bonferroni)": 1,
+      "Kết luận": "không khác biệt"
+    },
+    {
+      "Cặp": "Hè – Đông",
+      "Trung vị": "39.5 vs 41.6",
+      "p (Bonferroni)": 0.30204679885582963,
+      "Kết luận": "không khác biệt"
+    },
+    {
+      "Cặp": "Thu – Đông",
+      "Trung vị": "39.1 vs 41.6",
+      "p (Bonferroni)": 0.08123637827190003,
+      "Kết luận": "không khác biệt"
+    }
+  ],
+  "groups": {
+    "weekend": [
+      44.3,
+      45.6
+    ],
+    "rain": [
+      40.2,
+      49.5
+    ]
+  }
+}

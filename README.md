@@ -8,6 +8,8 @@ Project môn **Nhập môn Khoa học dữ liệu** – áp dụng đầy đủ 
 2. Yếu tố khí tượng nào (gió, mưa, độ cao lớp biên, độ ẩm…) ảnh hưởng mạnh nhất đến PM2.5?
 3. Có thể dự báo PM2.5 của **ngày mai** từ dữ liệu hôm nay không? (hồi quy)
 4. Có thể cảnh báo trước một ngày "ô nhiễm" (PM2.5 > 50 µg/m³ – QCVN 05:2023/BTNMT) không? (phân loại)
+5. Các khác biệt quan sát được (mùa, mưa, cuối tuần…) có ý nghĩa thống kê không? (kiểm định giả thuyết)
+6. Có những "kiểu thời tiết" điển hình nào và kiểu nào gây ô nhiễm nặng nhất? (phân cụm K-Means)
 
 ## Dữ liệu
 | Nguồn | Nội dung | Độ phân giải |
@@ -23,12 +25,18 @@ Vị trí: Hoàn Kiếm (21.03°N, 105.85°E). Thời gian: 01/08/2022 – 31/10
 │   ├── collect_data.py   # B1: gọi API, lưu data/raw/
 │   ├── preprocess.py     # B2: ghép bảng, xử lý thiếu/ngoại lai, tổng hợp ngày, tạo đặc trưng
 │   ├── eda.py            # B3: thống kê mô tả + 7 biểu đồ
-│   └── train.py          # B4: hồi quy + phân loại, tinh chỉnh, đánh giá, độ quan trọng đặc trưng
-├── app.py                       # Dashboard Streamlit (giao diện)
-│   (src/live.py: lấy dữ liệu mới nhất để dự báo thời gian thực)
+│   ├── stats_tests.py    # B3b: kiểm định giả thuyết (Kruskal–Wallis, Mann–Whitney, χ², Spearman)
+│   ├── clustering.py     # B3c: K-Means + PCA – phân cụm kiểu thời tiết
+│   ├── train.py          # B4: hồi quy + phân loại, tinh chỉnh, đánh giá, độ quan trọng đặc trưng
+│   ├── live.py           # lấy dữ liệu mới nhất để dự báo ngày mai
+│   └── export_dashboard.py # B5: xuất dữ liệu cho dashboard
+├── dashboard/                   # ★ Web Dashboard (mở index.html là chạy)
+│   ├── index.html               #   file HTML độc lập (React + Tailwind + Recharts đã nhúng sẵn)
+│   └── data.js                  #   dữ liệu + dự báo, sinh bởi src/export_dashboard.py
+├── dashboard-src/               # mã nguồn React của dashboard (Vite)
 ├── notebooks/PM25_HaNoi.ipynb   # notebook trình bày (đã chạy sẵn)
 ├── data/raw, data/processed     # dữ liệu
-├── figures/                     # 11 biểu đồ
+├── figures/                     # 16 biểu đồ
 ├── models/                      # mô hình tốt nhất (.joblib)
 ├── report/                      # BaoCao.md + log, bảng kết quả
 ├── requirements.txt
@@ -42,30 +50,52 @@ pip install -r requirements.txt
 ./run_all.sh            # hoặc chạy từng file trong src/ theo thứ tự
 ```
 
-## Giao diện Dashboard
-```bash
-streamlit run app.py      # mở http://localhost:8501
-```
-| Trang | Chức năng |
-|---|---|
-| 🏠 Tổng quan | Chỉ số chính, biểu đồ PM2.5 tô màu theo mức VN_AQI, chọn khoảng thời gian, quy trình thực hiện |
-| 🔮 Dự báo ngày mai | Lấy dữ liệu **thời gian thực** từ Open-Meteo → dự báo PM2.5 ngày mai, đồng hồ mức độ, xác suất vượt QCVN, khuyến nghị sức khoẻ |
-| 📊 Khám phá dữ liệu | Lọc theo năm/mùa, chọn biến: phân phối, theo tháng/giờ/thứ, heatmap, tương quan, scatter 2 biến tuỳ chọn |
-| 🤖 Mô hình | Bảng so sánh mô hình, dự báo vs thực tế, độ quan trọng đặc trưng, **kéo ngưỡng** để xem đánh đổi Precision–Recall |
-| 🧪 Mô phỏng What-if | Thay đổi gió, mưa, lớp biên, nhiệt độ… và xem PM2.5 dự báo thay đổi; đường độ nhạy theo tốc độ gió |
-| 🗂️ Dữ liệu | Xem và tải bảng dữ liệu, nhật ký tiền xử lý |
+## Web Dashboard
+**Mở ngay:** nháy đúp `dashboard/index.html` (chạy offline, không cần cài gì).
 
-## Kết quả chính (tập test 01/07/2025 – 30/10/2026, 487 ngày)
+**Cập nhật dự báo mới nhất** (cần mạng):
+```bash
+python src/export_dashboard.py
+```
+
+**Sửa giao diện** (cần Node.js):
+```bash
+cd dashboard-src && npm install && npm run build   # build ra dashboard/index.html
+```
+
+Công nghệ: React 18 · Tailwind CSS v4 · Recharts · Lucide Icons · Vite (đóng gói thành 1 file HTML).
+
+| Khối | Nội dung |
+|---|---|
+| Thẻ KPI | PM2.5 trung bình, % ngày vượt QCVN, ngày ô nhiễm nhất, sai số mô hình (hiệu ứng hover) |
+| Diễn biến PM2.5 | Biểu đồ vùng + trung bình 30 ngày, bộ lọc nhanh **1 năm / 2 năm / Toàn bộ** |
+| Dự báo ngày mai | PM2.5 dự báo, mức VN_AQI, vòng xác suất vượt QCVN, 14 ngày gần nhất, thời tiết hôm nay |
+| EDA | Theo tháng, chu kỳ trong ngày, theo mùa, tương quan Spearman |
+| Mô hình | Bảng so sánh (Hồi quy / Phân loại), độ quan trọng đặc trưng, dự báo vs thực tế có thanh zoom |
+| Ngưỡng cảnh báo | Thanh trượt ngưỡng → ma trận nhầm lẫn & Precision/Recall cập nhật tức thì |
+| Quy trình | Timeline ngang 5 bước |
+| Dark / Light | Nút chuyển ở góc phải, ghi nhớ lựa chọn |
+
+## Kết quả chính
+**Kiểm định giả thuyết** (α = 0,05): mùa (Kruskal–Wallis p = 4·10⁻⁷), mưa (p = 2·10⁻¹⁷), gió (Spearman ρ = −0,50) ảnh hưởng có ý nghĩa tới PM2.5; cuối tuần **không** (p = 0,13).
+
+**Phân cụm K-Means (k = 4) trên 10 biến khí tượng:**
+| Kiểu thời tiết | PM2.5 TB | % ngày vượt QCVN |
+|---|---|---|
+| Hanh khô, lặng gió | 62,6 | 71% |
+| Nóng ẩm, mưa nhiều | 46,7 | 35% |
+| Gió Nam, ấm | 38,4 | 18% |
+| Gió mùa Đông Bắc | 31,9 | 12% |
+
+**Dự báo** (tập test 01/07/2025 – 30/10/2026, 487 ngày). A = dữ liệu đến hôm nay, B = A + thời tiết ngày mai:
 | Hồi quy | MAE | RMSE | R² |
 |---|---|---|---|
-| Baseline (ngày mai = hôm nay) | 13.06 | 17.23 | 0.31 |
-| Ridge Regression | 11.37 | 14.62 | 0.51 |
-| Random Forest | 10.86 | 14.39 | 0.52 |
-| **Gradient Boosting** | **10.80** | 14.40 | **0.52** |
+| Baseline (ngày mai = hôm nay) | 13,06 | 17,23 | 0,31 |
+| Gradient Boosting – A | 10,80 | 14,40 | 0,52 |
+| **Gradient Boosting – B** | **8,06** | **10,90** | **0,73** |
 
-| Phân loại (> 50 µg/m³) | Accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| Baseline | 0.754 | 0.704 | 0.704 | 0.704 | – |
-| **Logistic Regression** | 0.776 | 0.691 | **0.837** | **0.757** | **0.852** |
-| Random Forest | 0.778 | 0.713 | 0.783 | 0.746 | 0.847 |
-| Gradient Boosting | 0.774 | 0.688 | 0.837 | 0.756 | 0.848 |
+| Phân loại (> 50 µg/m³) | Accuracy | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|
+| Baseline | 0,754 | 0,704 | 0,704 | – |
+| Logistic Regression – A | 0,776 | 0,837 | 0,757 | 0,852 |
+| **Logistic Regression – B** | **0,832** | **0,882** | **0,814** | **0,919** |

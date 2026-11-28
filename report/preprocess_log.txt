@@ -33,6 +33,6 @@ Ngoại lai so2: 110 giá trị > 77.1 đã được kẹp
 
 Ngoại lai o3: 41 giá trị > 304.0 đã được kẹp
 
-Bảng ngày cuối cùng: 1545 ngày x 35 cột (2022-08-08 -> 2026-10-30)
+Bảng ngày cuối cùng: 1545 ngày x 44 cột (2022-08-08 -> 2026-10-30)
 
 Tỉ lệ ngày ô nhiễm (PM2.5 > 50): 33.9%

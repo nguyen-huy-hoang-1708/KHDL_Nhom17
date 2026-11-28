@@ -1,0 +1,153 @@
+{
+  "k": 4,
+  "selection": [
+    {
+      "k": 2,
+      "inertia": 12283.7123,
+      "silhouette": 0.228
+    },
+    {
+      "k": 3,
+      "inertia": 10365.1585,
+      "silhouette": 0.198
+    },
+    {
+      "k": 4,
+      "inertia": 8957.69,
+      "silhouette": 0.2195
+    },
+    {
+      "k": 5,
+      "inertia": 8167.6989,
+      "silhouette": 0.2128
+    },
+    {
+      "k": 6,
+      "inertia": 7507.1772,
+      "silhouette": 0.2043
+    },
+    {
+      "k": 7,
+      "inertia": 6941.3613,
+      "silhouette": 0.1998
+    },
+    {
+      "k": 8,
+      "inertia": 6541.5197,
+      "silhouette": 0.1947
+    }
+  ],
+  "explained": [
+    0.2967,
+    0.2098
+  ],
+  "profiles": [
+    {
+      "cluster": 1,
+      "n": 322,
+      "pm25": 62.6,
+      "pm25_median": 59.98,
+      "exceed": 71.43,
+      "temp": 21.77,
+      "humidity": 72.0,
+      "rain": 0.15,
+      "wind": 6.82,
+      "blh": 422.35,
+      "name": "Hanh khô, lặng gió",
+      "months": "T11, T10, T1"
+    },
+    {
+      "cluster": 2,
+      "n": 516,
+      "pm25": 46.74,
+      "pm25_median": 42.6,
+      "exceed": 35.08,
+      "temp": 27.21,
+      "humidity": 85.91,
+      "rain": 15.1,
+      "wind": 7.21,
+      "blh": 364.73,
+      "name": "Nóng ẩm, mưa nhiều",
+      "months": "T8, T9, T7"
+    },
+    {
+      "cluster": 3,
+      "n": 473,
+      "pm25": 38.36,
+      "pm25_median": 35.72,
+      "exceed": 18.18,
+      "temp": 26.61,
+      "humidity": 81.75,
+      "rain": 2.82,
+      "wind": 11.26,
+      "blh": 511.78,
+      "name": "Gió Nam, ấm",
+      "months": "T4, T5, T3"
+    },
+    {
+      "cluster": 0,
+      "n": 234,
+      "pm25": 31.87,
+      "pm25_median": 30.03,
+      "exceed": 11.54,
+      "temp": 18.69,
+      "humidity": 68.36,
+      "rain": 2.64,
+      "wind": 11.49,
+      "blh": 569.71,
+      "name": "Gió mùa Đông Bắc",
+      "months": "T12, T10, T1"
+    }
+  ],
+  "centers": {
+    "Hanh khô, lặng gió": {
+      "Nhiệt độ": -0.59,
+      "Độ ẩm": -0.72,
+      "Mưa": -0.48,
+      "Áp suất": 0.74,
+      "Mây": -1.09,
+      "Tốc độ gió": -0.66,
+      "Gió Đông–Tây": 0.23,
+      "Gió Bắc–Nam": -0.15,
+      "Lớp biên": -0.23,
+      "Biên độ nhiệt": 1.08
+    },
+    "Nóng ẩm, mưa nhiều": {
+      "Nhiệt độ": 0.55,
+      "Độ ẩm": 0.7,
+      "Mưa": 0.68,
+      "Áp suất": -0.68,
+      "Mây": 0.59,
+      "Tốc độ gió": -0.54,
+      "Gió Đông–Tây": 0.58,
+      "Gió Bắc–Nam": -0.17,
+      "Lớp biên": -0.67,
+      "Biên độ nhiệt": -0.46
+    },
+    "Gió Nam, ấm": {
+      "Nhiệt độ": 0.42,
+      "Độ ẩm": 0.27,
+      "Mưa": -0.27,
+      "Áp suất": -0.36,
+      "Mây": -0.17,
+      "Tốc độ gió": 0.67,
+      "Gió Đông–Tây": -0.72,
+      "Gió Bắc–Nam": 1.0,
+      "Lớp biên": 0.45,
+      "Biên độ nhiệt": 0.16
+    },
+    "Gió mùa Đông Bắc": {
+      "Nhiệt độ": -1.24,
+      "Độ ẩm": -1.09,
+      "Mưa": -0.29,
+      "Áp suất": 1.21,
+      "Mây": 0.55,
+      "Tốc độ gió": 0.74,
+      "Gió Đông–Tây": -0.15,
+      "Gió Bắc–Nam": -1.44,
+      "Lớp biên": 0.88,
+      "Biên độ nhiệt": -0.79
+    }
+  },
+  "kruskal_p": 1.477448843326908e-88
+}

@@ -6,6 +6,10 @@ Bài toán 2 (Phân loại): dự báo ngày mai có vượt QCVN (PM2.5 > 50 µ
 Chia dữ liệu THEO THỜI GIAN (không xáo trộn) để tránh rò rỉ thông tin tương lai:
   train: trước 2025-07-01   |   test: từ 2025-07-01
 Siêu tham số chọn bằng TimeSeriesSplit (5 fold) trên tập train.
+
+Hai kịch bản đặc trưng:
+  A - chỉ dùng dữ liệu đến hết hôm nay
+  B - A + thời tiết ngày mai (thực tế lấy từ bản tin dự báo thời tiết) -> mô hình triển khai
 """
 import json
 from pathlib import Path
@@ -41,9 +45,10 @@ DROP = TARGETS + ["season"]
 
 def load():
     d = pd.read_csv(ROOT / "data/processed/daily_features.csv", parse_dates=["date"], index_col="date")
-    features = [c for c in d.columns if c not in DROP]
+    features_b = [c for c in d.columns if c not in DROP]
+    features_a = [c for c in features_b if not c.endswith("_next")]
     train, test = d[d.index < SPLIT_DATE], d[d.index >= SPLIT_DATE]
-    return d, train, test, features
+    return d, train, test, features_a, features_b
 
 
 def tune(model, grid, X, y, scoring):
@@ -54,7 +59,7 @@ def tune(model, grid, X, y, scoring):
     return gs.best_estimator_, gs.best_params_
 
 
-def regression(train, test, features):
+def regression(train, test, features, save=True):
     Xtr, ytr = train[features], train["target_pm25_next"]
     Xte, yte = test[features], test["target_pm25_next"]
     models = {
@@ -79,6 +84,8 @@ def regression(train, test, features):
 
     best_name = res.iloc[1:].sort_values("MAE").iloc[0]["Mô hình"]
     best = fitted[best_name]
+    if not save:
+        return res, best_name, None
     joblib.dump({"model": best, "features": features}, MODELS / "regressor.joblib")
 
     # Biểu đồ dự báo vs thực tế
@@ -108,7 +115,7 @@ def regression(train, test, features):
     return res, best_name, imp
 
 
-def classification(train, test, features):
+def classification(train, test, features, save=True):
     Xtr, ytr = train[features], train["target_polluted_next"].astype(int)
     Xte, yte = test[features], test["target_polluted_next"].astype(int)
     models = {
@@ -133,6 +140,8 @@ def classification(train, test, features):
                      "Recall": recall_score(yte, p), "F1": f1_score(yte, p), "ROC-AUC": roc_auc_score(yte, prob)})
     res = pd.DataFrame(rows).round(3)
     best_name = res.iloc[1:].sort_values("F1").iloc[-1]["Mô hình"]
+    if not save:
+        return res, best_name
     joblib.dump({"model": fitted[best_name], "features": features}, MODELS / "classifier.joblib")
 
     fig, ax = plt.subplots(1, 2, figsize=(11, 4.5))
@@ -149,18 +158,40 @@ def classification(train, test, features):
 
 def main():
     MODELS.mkdir(exist_ok=True)
-    d, train, test, features = load()
-    print(f"Train: {len(train)} ngày | Test: {len(test)} ngày | {len(features)} đặc trưng")
-    print("Hồi quy...")
-    reg, reg_best, imp = regression(train, test, features)
-    print(reg.to_string(index=False))
-    print("Phân loại...")
-    clf, clf_best = classification(train, test, features)
-    print(clf.to_string(index=False))
+    d, train, test, fa, fb = load()
+    print(f"Train: {len(train)} ngày | Test: {len(test)} ngày | A: {len(fa)} đặc trưng | B: {len(fb)} đặc trưng")
+    print("== Kịch bản A (chỉ dữ liệu đến hôm nay) ==")
+    reg_a, _, _ = regression(train, test, fa, save=False)
+    clf_a, _ = classification(train, test, fa, save=False)
+    print(reg_a.to_string(index=False)); print(clf_a.to_string(index=False))
+    print("== Kịch bản B (+ thời tiết ngày mai) ==")
+    reg, reg_best, imp = regression(train, test, fb)
+    clf, clf_best = classification(train, test, fb)
+    print(reg.to_string(index=False)); print(clf.to_string(index=False))
     reg.to_csv(ROOT / "report/results_regression.csv", index=False)
     clf.to_csv(ROOT / "report/results_classification.csv", index=False)
+    reg_a.to_csv(ROOT / "report/results_regression_A.csv", index=False)
+    clf_a.to_csv(ROOT / "report/results_classification_A.csv", index=False)
+
+    # Bảng so sánh 2 kịch bản (bỏ baseline)
+    lin = {"Ridge Regression": "Tuyến tính", "Logistic Regression": "Tuyến tính"}
+    reg_a2, clf_a2, reg2, clf2 = (t.replace({"Mô hình": lin}) for t in (reg_a, clf_a, reg, clf))
+    comp = pd.concat([
+        reg_a2.iloc[1:].assign(**{"Kịch bản": "A"}).merge(clf_a2.iloc[1:][["Mô hình", "F1", "ROC-AUC"]], on="Mô hình"),
+        reg2.iloc[1:].assign(**{"Kịch bản": "B"}).merge(clf2.iloc[1:][["Mô hình", "F1", "ROC-AUC"]], on="Mô hình"),
+    ])[["Kịch bản", "Mô hình", "MAE", "RMSE", "R2", "F1", "ROC-AUC"]]
+    comp.to_csv(ROOT / "report/results_scenarios.csv", index=False)
+    print(comp.to_string(index=False))
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+    sns.barplot(data=comp, x="Mô hình", y="MAE", hue="Kịch bản", ax=ax[0], palette=["#95a5a6", "#e67e22"])
+    sns.barplot(data=comp, x="Mô hình", y="R2", hue="Kịch bản", ax=ax[1], palette=["#95a5a6", "#e67e22"])
+    for a, t in zip(ax, ["MAE (thấp hơn là tốt)", "R² (cao hơn là tốt)"]):
+        a.set(title=t, xlabel=""); a.tick_params(axis="x", labelsize=8)
+    fig.suptitle("A: chỉ dữ liệu đến hôm nay  vs  B: + thời tiết ngày mai")
+    plt.tight_layout(); plt.savefig(FIG / "12_scenario_comparison.png"); plt.close()
+
     json.dump({"n_train": len(train), "n_test": len(test), "split_date": SPLIT_DATE,
-               "features": features, "best_regressor": reg_best, "best_classifier": clf_best,
+               "features": fb, "best_regressor": reg_best, "best_classifier": clf_best,
                "top_features": imp.round(3).to_dict()},
               open(ROOT / "report/results_summary.json", "w"), ensure_ascii=False, indent=2)
 

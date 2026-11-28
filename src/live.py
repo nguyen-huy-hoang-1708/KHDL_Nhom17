@@ -1,6 +1,7 @@
 """
-Lấy dữ liệu GẦN NHẤT (14 ngày qua + hôm nay) từ Open-Meteo để dự báo PM2.5 ngày mai
-bằng mô hình đã huấn luyện. Hôm nay gồm số liệu đã xảy ra + dự báo cho các giờ còn lại.
+Lấy dữ liệu GẦN NHẤT (14 ngày qua + hôm nay + DỰ BÁO THỜI TIẾT NGÀY MAI) từ Open-Meteo
+để dự báo PM2.5 ngày mai bằng mô hình đã huấn luyện (kịch bản B).
+Hôm nay gồm số liệu đã xảy ra + dự báo cho các giờ còn lại.
 """
 import numpy as np
 import pandas as pd
@@ -15,7 +16,7 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 def _get(url, variables, past_days=14):
     r = requests.get(url, params={"latitude": LAT, "longitude": LON, "timezone": TZ,
                                   "hourly": ",".join(variables), "past_days": past_days,
-                                  "forecast_days": 1}, timeout=30)
+                                  "forecast_days": 2}, timeout=30)
     r.raise_for_status()
     df = pd.DataFrame(r.json()["hourly"])
     df["time"] = pd.to_datetime(df["time"])
@@ -31,11 +32,15 @@ def fetch_recent_daily() -> pd.DataFrame:
 
 
 def predict_tomorrow(daily: pd.DataFrame, reg: dict, clf: dict) -> dict:
+    # hàng cuối có đủ đặc trưng = HÔM NAY (hàng ngày mai thiếu thời tiết ngày kia nên bị loại)
     row = daily.dropna(subset=reg["features"]).iloc[[-1]]
+    nxt = row.iloc[0]
     pm = float(reg["model"].predict(row[reg["features"]])[0])
     prob = float(clf["model"].predict_proba(row[clf["features"]])[:, 1][0])
     return {"base_date": row.index[0].date(), "target_date": (row.index[0] + pd.Timedelta(days=1)).date(),
-            "pm25_pred": max(pm, 0.0), "prob_polluted": prob, "today": row.iloc[0].to_dict()}
+            "pm25_pred": max(pm, 0.0), "prob_polluted": prob, "today": nxt.to_dict(),
+            "tomorrow_weather": {k: nxt.get(f"{k}_next") for k in ["temp", "humidity", "wind_speed", "precipitation", "blh"]},
+            "history": daily.loc[:row.index[0], "pm2_5"].dropna()}
 
 
 def vn_aqi_level(pm25: float):

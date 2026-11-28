@@ -11,6 +11,7 @@
 **Mục tiêu:**
 - Thu thập và làm sạch dữ liệu chất lượng không khí + khí tượng Hà Nội trong hơn 4 năm.
 - Phân tích khám phá để tìm quy luật theo thời gian và mối quan hệ với thời tiết.
+- Kiểm định giả thuyết thống kê để xác nhận các khác biệt quan sát được; phân cụm các kiểu thời tiết bằng K-Means.
 - Xây dựng mô hình dự báo PM2.5 ngày hôm sau (hồi quy) và cảnh báo ngày vượt quy chuẩn (phân loại).
 
 ## 2. Dữ liệu
@@ -43,9 +44,10 @@
    - Thời gian: tháng (mã hoá sin/cos), thứ trong tuần, cuối tuần, mùa.
    - Biến trễ PM2.5: lag 1, 2, 3, 7 ngày; trung bình trượt 3 và 7 ngày; chênh lệch so với hôm qua.
    - Biến khác: PM2.5 cực đại trong ngày, biên độ nhiệt, BLH nhỏ nhất, tổng mưa 3 ngày.
+   - Thời tiết ngày mai (9 biến, hậu tố `_next`): dùng cho kịch bản B ở mục 5.
 6. **Biến mục tiêu:** `target_pm25_next` = PM2.5 trung bình ngày hôm sau; `target_polluted_next` = 1 nếu giá trị đó > 50 µg/m³ (QCVN 05:2023/BTNMT).
 
-Kết quả: bảng 1.545 ngày × 35 cột; 33,9% số ngày bị xếp là "ô nhiễm".
+Kết quả: bảng 1.545 ngày × 44 cột; 33,9% số ngày bị xếp là "ô nhiễm".
 
 ## 4. Phân tích khám phá (EDA)
 (chi tiết: `report/eda_summary.txt`, hình trong `figures/`)
@@ -60,6 +62,42 @@ Kết quả: bảng 1.545 ngày × 35 cột; 33,9% số ngày bị xếp là "ô
 - **Hình 6 – PM2.5 vs thời tiết:** xác nhận trực quan các mối quan hệ trên.
 - **Hình 7 – Tự tương quan:** lag-1 = 0,67, lag-2 = 0,37, giảm nhanh sau 3 ngày → PM2.5 có "quán tính" ngắn hạn, lý giải việc dùng biến trễ 1–3 ngày.
 
+### 4.1. Kiểm định giả thuyết thống kê
+(chi tiết: `src/stats_tests.py`, `report/stats_tests.txt`, Hình 13)
+
+**Kiểm tra giả định:** Shapiro–Wilk cho thấy PM2.5 không tuân theo phân phối chuẩn (W = 0,927, p ≈ 7·10⁻¹⁵, skewness 0,98). Levene cho thấy phương sai giữa các mùa không đồng nhất (p ≈ 6·10⁻¹⁴). Vì vậy nhóm ưu tiên **kiểm định phi tham số**, đồng thời báo cáo kiểm định tham số để đối chiếu. Mức ý nghĩa α = 0,05.
+
+| | Câu hỏi | Kiểm định | Kết quả | Độ lớn hiệu ứng | Kết luận |
+|---|---|---|---|---|---|
+| H1 | PM2.5 khác nhau giữa 4 mùa? | Kruskal–Wallis (ANOVA đối chiếu) | H = 32,6; p = 4·10⁻⁷ | ε² = 0,019 (nhỏ) | Bác bỏ H0 |
+| H2 | Cuối tuần ít bụi hơn ngày thường? | Mann–Whitney U một phía | 44,3 vs 45,6; p = 0,125 | Cliff's δ = −0,04 | **Chưa đủ cơ sở bác bỏ H0** |
+| H3 | Ngày mưa (≥ 1 mm) ít bụi hơn? | Mann–Whitney U một phía | 40,2 vs 49,5; p = 2·10⁻¹⁷ | δ = −0,25 (nhỏ) | Bác bỏ H0 |
+| H4 | Gió mạnh hôm nay → PM2.5 ngày mai thấp? | Tương quan Spearman | ρ = −0,50; p ≈ 8·10⁻¹⁰¹ | ρ = −0,50 (vừa–mạnh) | Bác bỏ H0 |
+| H5 | Tỉ lệ ngày vượt QCVN phụ thuộc mùa? | Chi-bình phương độc lập | χ² = 28,5; p = 3·10⁻⁶ | Cramér V = 0,14 | Bác bỏ H0 |
+
+**Hậu kiểm H1** (Mann–Whitney từng cặp, hiệu chỉnh Bonferroni): mùa Xuân (trung vị 47,2) cao hơn có ý nghĩa so với Hè (39,5) và Thu (39,1). Các cặp còn lại không khác biệt.
+
+**Nhận xét:**
+- Mưa và gió là hai yếu tố làm giảm bụi rõ rệt nhất, khớp với kết quả tương quan ở EDA.
+- Khác biệt giữa các mùa có ý nghĩa thống kê nhưng **độ lớn hiệu ứng nhỏ**. p-value nhỏ chủ yếu do cỡ mẫu lớn (1.545 ngày), nên cần đọc kèm độ lớn hiệu ứng.
+- H2 không có ý nghĩa: dữ liệu CAMS là dữ liệu mô hình, dùng kiểm kê phát thải trung bình nên khó phản ánh nhịp giao thông theo ngày trong tuần. Đây là một hạn chế của nguồn dữ liệu.
+
+### 4.2. Phân cụm kiểu thời tiết (K-Means + PCA)
+(chi tiết: `src/clustering.py`, `report/clustering.txt`, Hình 14–16)
+
+**Mục tiêu:** tìm các "kiểu thời tiết" điển hình bằng học không giám sát, rồi xem kiểu nào gây ô nhiễm. Chỉ dùng **10 biến khí tượng**: nhiệt độ, độ ẩm, mưa, áp suất, mây, tốc độ gió, gió u/v, lớp biên, biên độ nhiệt. PM2.5 **không** tham gia phân cụm mà chỉ dùng để đánh giá sau, tránh việc tự xác nhận kết quả.
+
+**Quy trình:** chuẩn hoá z-score → K-Means với k = 2…8 (n_init = 20) → chọn k bằng Elbow + Silhouette. Trong khoảng k = 3–6 (dễ diễn giải), k = 4 có silhouette cao nhất (0,22). Sau đó chiếu PCA 2D để trực quan: PC1 (30%) chủ yếu là trục nóng ẩm ↔ áp suất cao; PC2 (21%) là trục biên độ nhiệt và gió Nam ↔ mây.
+
+| Kiểu thời tiết | Số ngày | Tháng điển hình | PM2.5 TB | % ngày vượt QCVN | Đặc điểm |
+|---|---|---|---|---|---|
+| **Hanh khô, lặng gió** | 322 | T10, T11, T1 | **62,6** | **71%** | lạnh, khô, gần như không mưa, gió yếu, biên độ nhiệt lớn |
+| Nóng ẩm, mưa nhiều | 516 | T7, T8, T9 | 46,7 | 35% | nóng, rất ẩm, mưa lớn nhưng lớp biên thấp |
+| Gió Nam, ấm | 473 | T3, T4, T5 | 38,4 | 18% | ấm, gió Nam mạnh, lớp biên cao |
+| Gió mùa Đông Bắc | 234 | T12, T1, T10 | 31,9 | 12% | lạnh, khô, gió Bắc mạnh, lớp biên cao nhất |
+
+Kruskal–Wallis cho thấy PM2.5 khác biệt rất rõ giữa các cụm (H = 410, p ≈ 10⁻⁸⁸), mạnh hơn nhiều so với cách chia theo mùa (H = 32,6). Như vậy **kiểu thời tiết giải thích ô nhiễm tốt hơn mùa trong năm**. Cùng là mùa đông nhưng ngày *hanh khô, lặng gió* có tỉ lệ ô nhiễm gấp 6 lần ngày có *gió mùa Đông Bắc* tràn về.
+
 ## 5. Mô hình hoá
 ### 5.1. Thiết lập thực nghiệm
 - **Chia dữ liệu theo thời gian** (không xáo trộn, tránh rò rỉ tương lai): train 08/2022 – 06/2025 (1.058 ngày), test 07/2025 – 10/2026 (487 ngày).
@@ -67,52 +105,79 @@ Kết quả: bảng 1.545 ngày × 35 cột; 33,9% số ngày bị xếp là "ô
 - **Baseline:** "persistence" – dự báo ngày mai bằng giá trị hôm nay.
 - **Mô hình:** Ridge / Logistic Regression (tuyến tính, có chuẩn hoá), Random Forest, Histogram Gradient Boosting. Bài toán phân loại dùng `class_weight="balanced"` do mất cân bằng nhãn (34% / 66%).
 - **Độ đo:** hồi quy – MAE, RMSE, R²; phân loại – Accuracy, Precision, Recall, F1, ROC-AUC.
+- **Hai kịch bản đặc trưng:**
+  - **A** (32 đặc trưng): chỉ dùng dữ liệu đến hết hôm nay.
+  - **B** (41 đặc trưng): A + **thời tiết ngày mai** (9 biến có hậu tố `_next`). Trong thực tế, bản tin dự báo thời tiết luôn có trước 1 ngày nên các đặc trưng này dùng được khi triển khai. Khi huấn luyện, nhóm dùng số liệu ERA5 thực đo của ngày hôm sau, tức là giả định dự báo thời tiết hoàn hảo. Vì vậy kết quả B là **cận trên** của độ chính xác thực tế.
 
-### 5.2. Kết quả hồi quy
+### 5.2. So sánh hai kịch bản (Hình 12)
+| Kịch bản | Mô hình | MAE | RMSE | R² | F1 (phân loại) | ROC-AUC |
+|---|---|---|---|---|---|---|
+| A | Tuyến tính | 11,37 | 14,62 | 0,505 | 0,757 | 0,852 |
+| A | Random Forest | 10,86 | 14,39 | 0,520 | 0,746 | 0,847 |
+| A | Gradient Boosting | 10,80 | 14,40 | 0,520 | 0,756 | 0,848 |
+| B | Tuyến tính | 8,99 | 11,76 | 0,680 | **0,814** | **0,919** |
+| B | Random Forest | 8,13 | 11,02 | 0,719 | 0,803 | 0,900 |
+| B | **Gradient Boosting** | **8,06** | **10,90** | **0,725** | 0,788 | 0,906 |
+
+Thêm thời tiết ngày mai giúp **R² tăng từ 0,52 lên 0,73** và **MAE giảm 25%** (10,80 → 8,06). Kết quả này khớp với kiểm định H4 và phần phân cụm: điều kiện khí tượng (đặc biệt là gió) của chính ngày cần dự báo quyết định phần lớn mức ô nhiễm. Kịch bản B được chọn làm mô hình triển khai.
+
+### 5.3. Kết quả hồi quy – kịch bản B
 | Mô hình | MAE | RMSE | R² |
 |---|---|---|---|
-| Baseline | 13,06 | 17,23 | 0,313 |
-| Ridge Regression | 11,37 | 14,62 | 0,505 |
-| Random Forest | 10,86 | 14,39 | 0,520 |
-| **Gradient Boosting** | **10,80** | 14,40 | **0,520** |
+| Baseline (ngày mai = hôm nay) | 13,06 | 17,23 | 0,313 |
+| Ridge Regression | 8,99 | 11,76 | 0,680 |
+| Random Forest | 8,13 | 11,02 | 0,719 |
+| **Gradient Boosting** | **8,06** | **10,90** | **0,725** |
 
-Mô hình tốt nhất giảm MAE ~17% so với baseline. Hình 8–9 cho thấy mô hình bắt đúng xu hướng nhưng thường dự báo thấp các đỉnh ô nhiễm đột biến.
+Mô hình tốt nhất giảm MAE **38%** so với baseline. Hình 8–9 cho thấy mô hình bắt đúng xu hướng nhưng vẫn thường dự báo thấp các đỉnh ô nhiễm đột biến.
 
-### 5.3. Kết quả phân loại
+### 5.4. Kết quả phân loại – kịch bản B
 | Mô hình | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|
 | Baseline | 0,754 | 0,704 | 0,704 | 0,704 | – |
-| **Logistic Regression** | 0,776 | 0,691 | **0,837** | **0,757** | **0,852** |
-| Random Forest | 0,778 | 0,713 | 0,783 | 0,746 | 0,847 |
-| Gradient Boosting | 0,774 | 0,688 | 0,837 | 0,756 | 0,848 |
+| **Logistic Regression** | **0,832** | 0,755 | **0,882** | **0,814** | **0,919** |
+| Random Forest | 0,830 | 0,775 | 0,833 | 0,803 | 0,900 |
+| Gradient Boosting | 0,815 | 0,756 | 0,823 | 0,788 | 0,906 |
 
-Với bài toán cảnh báo, **Recall** quan trọng hơn (bỏ sót ngày ô nhiễm nguy hiểm hơn báo nhầm). Logistic Regression đạt Recall 0,84 – phát hiện được 84% số ngày ô nhiễm – và tốt ngang các mô hình phức tạp hơn.
+Với bài toán cảnh báo, **Recall** quan trọng hơn vì bỏ sót ngày ô nhiễm nguy hiểm hơn báo nhầm. Logistic Regression phát hiện được **88%** số ngày ô nhiễm (ROC-AUC 0,92). Mô hình tuyến tính đơn giản tốt ngang, thậm chí hơn, các mô hình phức tạp ở bài toán này.
 
-### 5.4. Diễn giải mô hình (Hình 10)
-Permutation importance cho thấy các đặc trưng quan trọng nhất: PM2.5 cực đại và trung bình hôm nay, mức thay đổi so với hôm qua, **thành phần gió bắc–nam (wind_v)**, tốc độ gió và mùa (month_sin). Điều này khớp với EDA: PM2.5 có quán tính ngắn hạn và gió là yếu tố khí tượng chi phối.
+### 5.5. Diễn giải mô hình (Hình 10)
+Theo permutation importance, đặc trưng quan trọng nhất **vượt xa các đặc trưng còn lại** là **tốc độ gió ngày mai**. Tiếp theo là PM2.5 cực đại và trung bình hôm nay (quán tính ngắn hạn), mùa (month_sin) và hướng gió Bắc–Nam của ngày mai và hôm nay. Kết quả này thống nhất với EDA, kiểm định H4 và phân cụm: **gió là yếu tố khí tượng chi phối nồng độ PM2.5 ở Hà Nội.**
 
-## 6. Triển khai: Dashboard tương tác
-Nhóm xây dựng ứng dụng web bằng **Streamlit + Plotly** (`app.py`) gồm 6 trang:
-1. **Tổng quan** – các chỉ số chính và diễn biến PM2.5 tô màu theo mức VN_AQI.
-2. **Dự báo ngày mai** – tự động lấy dữ liệu 14 ngày gần nhất từ Open-Meteo, tạo đặc trưng bằng đúng hàm đã dùng khi huấn luyện (`src/live.py`), dự báo PM2.5 ngày mai, xác suất vượt QCVN và khuyến nghị sức khoẻ.
-3. **Khám phá dữ liệu** – EDA tương tác, lọc theo năm/mùa và chọn biến.
-4. **Mô hình** – so sánh mô hình; thanh trượt ngưỡng xác suất minh hoạ đánh đổi Precision–Recall.
-5. **Mô phỏng What-if** – thay đổi các yếu tố khí tượng để kiểm tra mô hình học được quy luật hợp lý (ví dụ: tăng tốc độ gió → PM2.5 dự báo giảm).
-6. **Dữ liệu** – xem và tải dữ liệu đã xử lý.
+## 6. Triển khai: Web Dashboard
+Nhóm xây dựng dashboard web theo phong cách **Bento Grid** bằng **React + Tailwind CSS + Recharts + Lucide Icons**, đóng gói bằng Vite thành **một file HTML độc lập** (`dashboard/index.html`), mở trực tiếp bằng trình duyệt, không cần máy chủ hay kết nối mạng.
+
+**Kiến trúc:** Python (`src/export_dashboard.py`) tính toán toàn bộ số liệu, chạy mô hình trên tập test và lấy dữ liệu thời gian thực từ Open-Meteo, **kèm bản tin dự báo thời tiết ngày mai**, để dự báo PM2.5 ngày mai (`src/live.py`, dùng đúng các hàm tạo đặc trưng lúc huấn luyện), rồi ghi ra `dashboard/data.js`. Giao diện chỉ đọc file này nên có thể cập nhật dự báo mà không cần build lại.
+
+**Các khối chính:**
+1. Thẻ KPI: PM2.5 trung bình, tỉ lệ ngày vượt QCVN, ngày ô nhiễm nhất, sai số mô hình.
+2. Diễn biến PM2.5 với bộ lọc nhanh 1 năm / 2 năm / toàn bộ.
+3. Thẻ dự báo ngày mai: giá trị dự báo, mức VN_AQI, xác suất vượt QCVN, khuyến nghị sức khoẻ.
+4. EDA: theo tháng, chu kỳ ngày, theo mùa, tương quan; bảng kiểm định giả thuyết; biểu đồ PCA các kiểu thời tiết và hồ sơ từng cụm.
+5. Mô hình: so sánh, độ quan trọng đặc trưng, dự báo vs thực tế (có thanh zoom).
+6. Ngưỡng cảnh báo tương tác: minh hoạ đánh đổi Precision–Recall.
+7. Timeline quy trình 5 bước; hỗ trợ chế độ sáng/tối.
 
 ## 7. Thảo luận và hạn chế
 - Dữ liệu PM2.5 là **dữ liệu mô hình (CAMS)** chứ không phải số đo trạm quan trắc; độ phân giải ~40 km nên không phản ánh khác biệt giữa các quận và có thể làm "phẳng" chu kỳ mùa so với số đo thực tế.
-- Mô hình chỉ dùng thời tiết **hôm nay**; trong thực tế có thể dùng thêm **dự báo thời tiết ngày mai** để cải thiện đáng kể.
-- R² ≈ 0,52: còn nhiều biến động do các yếu tố chưa có trong dữ liệu (đốt rơm rạ, sự kiện, phát thải công nghiệp, vận chuyển ô nhiễm xuyên biên giới).
+- Kịch bản B được huấn luyện với thời tiết ngày mai *thực đo*; khi triển khai, dự báo thời tiết có sai số nên độ chính xác thực tế sẽ thấp hơn một chút so với kết quả trên tập test.
+- Phân cụm K-Means giả định cụm có dạng cầu; silhouette ≈ 0,22 cho thấy ranh giới giữa các kiểu thời tiết không thật sự tách bạch (thời tiết chuyển tiếp liên tục).
+- R² ≈ 0,73: vẫn còn biến động do các yếu tố chưa có trong dữ liệu (đốt rơm rạ, sự kiện, phát thải công nghiệp, vận chuyển ô nhiễm xuyên biên giới).
 
 ## 8. Hướng phát triển
 - Bổ sung số đo trạm thực tế (OpenAQ, IQAir, Sở TN&MT Hà Nội) và so sánh với CAMS.
 - Thêm biến dự báo thời tiết, dữ liệu cháy (NASA FIRMS), mật độ giao thông.
 - Thử mô hình chuỗi thời gian (SARIMAX, Prophet, LSTM) và dự báo nhiều ngày.
-- Triển khai dashboard lên Streamlit Community Cloud và gửi cảnh báo tự động.
+- Đánh giá lại kịch bản B bằng dự báo thời tiết lưu trữ (Open-Meteo Historical Forecast API) thay cho số liệu thực đo.
+- Đưa dashboard lên GitHub Pages/Vercel và tự động cập nhật dự báo hằng ngày.
 
 ## 9. Kết luận
-Project đã thực hiện trọn vẹn quy trình Khoa học dữ liệu trên hơn 4 năm dữ liệu thực tế của Hà Nội. Kết quả cho thấy PM2.5 có quy luật rõ theo giờ và mùa, chịu ảnh hưởng mạnh của gió, mưa và độ cao lớp biên. Mô hình học máy dự báo PM2.5 ngày hôm sau với sai số trung bình ~10,8 µg/m³ và phát hiện được 84% số ngày vượt quy chuẩn, tốt hơn rõ rệt so với phương pháp cơ sở.
+Project đã thực hiện trọn vẹn quy trình Khoa học dữ liệu trên hơn 4 năm dữ liệu thực tế của Hà Nội, kết hợp **thống kê mô tả, thống kê suy luận, học không giám sát và học có giám sát**:
+- **EDA:** PM2.5 trung bình 45 µg/m³, gấp 3 lần khuyến nghị WHO. Bụi có chu kỳ ngày rõ: cao nhất 19–22h, thấp nhất buổi trưa.
+- **Kiểm định giả thuyết:** mưa, gió và mùa ảnh hưởng có ý nghĩa thống kê tới PM2.5; ngày cuối tuần thì không.
+- **Phân cụm:** tìm được 4 kiểu thời tiết. Kiểu *hanh khô, lặng gió* có 71% số ngày vượt QCVN, còn *gió mùa Đông Bắc* chỉ 12%. Kiểu thời tiết giải thích ô nhiễm tốt hơn mùa trong năm.
+- **Dự báo:** khi thêm dự báo thời tiết ngày mai, mô hình Gradient Boosting đạt MAE 8,1 µg/m³ (R² = 0,73), giảm 38% sai số so với baseline. Mô hình phân loại phát hiện được 88% số ngày vượt quy chuẩn.
+- **Triển khai:** web dashboard tương tác, tự cập nhật dự báo theo bản tin thời tiết mới nhất.
 
 ## Tài liệu tham khảo
 1. Open-Meteo – Air Quality API & Historical Weather API. https://open-meteo.com

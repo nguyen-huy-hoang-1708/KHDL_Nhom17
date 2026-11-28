@@ -4,7 +4,8 @@ BƯỚC 2 - TIỀN XỬ LÝ & XÂY DỰNG ĐẶC TRƯNG
   2. Xử lý giá trị thiếu (nội suy theo thời gian) và giá trị ngoại lai (IQR clipping)
   3. Tổng hợp dữ liệu giờ -> ngày
   4. Tạo đặc trưng: mùa vụ, biến trễ (lag), trung bình trượt, vector gió
-  5. Tạo biến mục tiêu: PM2.5 trung bình NGÀY HÔM SAU (hồi quy) và
+  5. Thêm thời tiết ngày mai (hậu tố _next) làm đặc trưng cho kịch bản B
+  6. Tạo biến mục tiêu: PM2.5 trung bình NGÀY HÔM SAU (hồi quy) và
      nhãn "ngày ô nhiễm" PM2.5 > 50 µg/m³ theo QCVN 05:2023/BTNMT (phân loại)
 """
 from pathlib import Path
@@ -15,6 +16,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 RAW, PROC = ROOT / "data" / "raw", ROOT / "data" / "processed"
 PM25_LIMIT = 50  # µg/m³, giới hạn trung bình 24h theo QCVN 05:2023/BTNMT
+# Thời tiết NGÀY MAI dùng làm đặc trưng: khi triển khai thực tế lấy từ bản tin dự báo thời tiết
+# (luôn có trước 1 ngày); khi huấn luyện dùng số liệu ERA5 thực tế của ngày hôm sau.
+NEXT_WEATHER = ["temp", "humidity", "precipitation", "pressure", "cloud_cover",
+                "wind_speed", "wind_u", "wind_v", "blh"]
 
 
 def load_and_merge() -> pd.DataFrame:
@@ -92,6 +97,8 @@ def add_features(d: pd.DataFrame, dropna: bool = True) -> pd.DataFrame:
     d["pm2_5_roll7"] = d["pm2_5"].rolling(7).mean()
     d["pm2_5_diff1"] = d["pm2_5"] - d["pm2_5_lag1"]
     d["rain_3d"] = d["precipitation"].rolling(3).sum()
+    for c in NEXT_WEATHER:
+        d[f"{c}_next"] = d[c].shift(-1)
     # BIẾN MỤC TIÊU: giá trị của ngày mai
     d["target_pm25_next"] = d["pm2_5"].shift(-1)
     d["target_polluted_next"] = (d["target_pm25_next"] > PM25_LIMIT).astype(float)

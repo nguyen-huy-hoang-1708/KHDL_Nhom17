@@ -1,0 +1,35 @@
+Chọn số cụm:
+ k   inertia  silhouette
+ 2 12283.712       0.228
+ 3 10365.159       0.198
+ 4  8957.690       0.220
+ 5  8167.699       0.213
+ 6  7507.177       0.204
+ 7  6941.361       0.200
+ 8  6541.520       0.195
+
+-> chọn k = 4
+
+PCA: PC1 giải thích 29.7%, PC2 21.0% phương sai
+Hệ số tải (loadings):
+                PC1   PC2
+Nhiệt độ       0.42  0.30
+Độ ẩm          0.49 -0.04
+Mưa            0.33 -0.30
+Áp suất       -0.47 -0.22
+Mây            0.25 -0.50
+Tốc độ gió    -0.12 -0.21
+Gió Đông–Tây   0.11 -0.03
+Gió Bắc–Nam    0.21  0.43
+Lớp biên      -0.28 -0.05
+Biên độ nhiệt -0.20  0.54
+
+Hồ sơ các cụm (sắp theo PM2.5 giảm dần):
+           n  pm25  pm25_median  exceed  temp  humidity  rain  wind    blh                name        months
+cluster                                                                                                     
+1        322  62.6         60.0    71.4  21.8      72.0   0.2   6.8  422.3  Hanh khô, lặng gió  T11, T10, T1
+2        516  46.7         42.6    35.1  27.2      85.9  15.1   7.2  364.7  Nóng ẩm, mưa nhiều    T8, T9, T7
+3        473  38.4         35.7    18.2  26.6      81.7   2.8  11.3  511.8         Gió Nam, ấm    T4, T5, T3
+0        234  31.9         30.0    11.5  18.7      68.4   2.6  11.5  569.7    Gió mùa Đông Bắc  T12, T10, T1
+
+Kruskal–Wallis PM2.5 giữa các cụm: H=410.0, p=1.48e-88

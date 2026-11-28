@@ -1,0 +1,7 @@
+Kịch bản,Mô hình,MAE,RMSE,R2,F1,ROC-AUC
+A,Tuyến tính,11.365,14.623,0.505,0.757,0.852
+A,Random Forest,10.861,14.393,0.52,0.746,0.847
+A,Gradient Boosting,10.799,14.4,0.52,0.756,0.848
+B,Tuyến tính,8.993,11.755,0.68,0.814,0.919
+B,Random Forest,8.132,11.021,0.719,0.803,0.9
+B,Gradient Boosting,8.063,10.903,0.725,0.788,0.906
